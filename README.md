@@ -1,5 +1,12 @@
 # oss-eligibility-checker
 
+[![CI](https://github.com/azure-foxglove-2847/oss-eligibility-checker/actions/workflows/ci.yml/badge.svg)](https://github.com/azure-foxglove-2847/oss-eligibility-checker/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/downloads/)
+[![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![stdlib only](https://img.shields.io/badge/runtime-stdlib--only-lightgrey)](#install)
+
+**Language:** [English](#oss-eligibility-checker) | [日本語](#日本語)
+
 A small, dependency-light Python CLI that checks a GitHub user or repository
 against the **public** eligibility criteria of:
 
@@ -21,9 +28,15 @@ URLs, and the verification date (2026-12-05).
 
 ## Install
 
-The runtime uses only the Python standard library (Python 3.10+).
+The runtime uses only the Python standard library (Python 3.10+). The package
+is not yet published on PyPI, so install it from the repository or a local
+checkout:
 
 ```bash
+# Install directly from the repository
+python3 -m pip install "git+https://github.com/azure-foxglove-2847/oss-eligibility-checker.git"
+
+# or, from a local checkout:
 python3 -m pip install .
 # or, for development / tests:
 python3 -m pip install -e ".[test]"
@@ -55,6 +68,20 @@ oss-check --user azure-foxglove-2847 \
   --openssf-score 0.55 \
   --format json
 ```
+
+### Real measured example (2026-12-05)
+
+The following values come from a real measured run for
+`azure-foxglove-2847` on **2026-12-05**, without a repository. They are an
+excerpt from [`examples/example-report.json`](examples/example-report.json):
+
+| Criterion | Measured value | Target | Status |
+| --- | --- | --- | --- |
+| GitHub account age | 0.06 years (created 2026-11-15) | >= 2 years | not met |
+| Merged PRs to repositories you do not own (12m) | 0 / 100 | >= 100 | not met |
+| Public activity within 90 days | 19 days ago (2026-11-15) | within 90 days | met |
+
+This is a measurement of public signals, not an approval decision.
 
 Set a GitHub token in `GITHUB_TOKEN` (or point `--token-env` at another
 environment variable) to raise API rate limits:
@@ -114,8 +141,48 @@ signals only — `present`, `weak`, or `missing` — never `eligible` or
 
 `text` is human-readable. `json` is stable machine-readable data. `markdown`
 produces tables suitable for an issue or pull request. Every report ends with a
-**Next actions** list sorted by smallest numeric gap first, followed by unknown
-items that need manual input.
+**Next actions** list: changeable items are sorted by smallest numeric gap
+first, unknown or manual-input items follow, and account-age advice is always
+last because the user cannot change it directly.
+
+## Python API
+
+The same fetch and criteria code used by the CLI is available as a stable
+library function. It returns a `CheckResult` containing both program reports.
+
+```python
+from oss_checker import ManualInputs, check_eligibility
+
+result = check_eligibility(
+    "azure-foxglove-2847",
+    repo="owner/project",  # optional; enables license/contributor checks
+    manual=ManualInputs(monthly_downloads=250000),
+    # token="ghp_...",     # defaults to GITHUB_TOKEN from the environment
+)
+
+for program in result.programs:
+    print(program.program)
+    for criterion in program.criteria:
+        print(criterion.key, criterion.status, criterion.current)
+```
+
+`check_eligibility(user, repo=None, manual=None, token=None, api=None)` accepts
+a `ManualInputs` instance or a mapping for `manual`, and an optional pre-built
+API client via `api` (useful for tests). The main data types (`Criterion`,
+`ManualInputs`, `ProgramReport`, `CheckResult`) and `GitHubAPIError` are
+re-exported from the package.
+
+## Troubleshooting
+
+- **Rate limits (HTTP 403/429):** set `GITHUB_TOKEN` (or point `--token-env` at
+  another environment variable). Rate-limit messages include the reset time in
+  UTC and, when GitHub provides it, a `Retry-After` value in seconds.
+- **Codex signals are all "missing" without `--repo`:** most Codex signals
+  (stars, forks, releases, license, maintainer role) are repository-level. Pass
+  `--repo OWNER/REPO` to inspect them.
+- **404 on `--repo`:** confirm the repository exists, is public, and uses the
+  exact `OWNER/REPO` spelling. Private repositories are not visible without a
+  token that has access.
 
 ## Development
 

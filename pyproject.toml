@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "oss-eligibility-checker"
-version = "0.1.0"
+version = "0.1.1"
 description = "Check a GitHub user or repository against public open-source program criteria"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -32,6 +32,10 @@ oss-check = "oss_checker.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/azure-foxglove-2847/oss-eligibility-checker"
+Repository = "https://github.com/azure-foxglove-2847/oss-eligibility-checker"
+Issues = "https://github.com/azure-foxglove-2847/oss-eligibility-checker/issues"
+Changelog = "https://github.com/azure-foxglove-2847/oss-eligibility-checker/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/azure-foxglove-2847/oss-eligibility-checker/blob/main/docs/oss-programs.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]
