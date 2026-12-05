@@ -6,7 +6,10 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
 from typing import Any, Iterable, Optional
+
+from . import __version__
 
 
 class GitHubAPIError(Exception):
@@ -36,6 +39,19 @@ def _error_message(payload: bytes, status: int) -> str:
         if message:
             return str(message)
     return text
+
+
+def _format_reset(value: Optional[str]) -> Optional[str]:
+    """Render a Unix reset timestamp as human-readable UTC plus the raw value."""
+
+    if value is None:
+        return None
+    try:
+        timestamp = int(value)
+    except (TypeError, ValueError):
+        return None
+    reset_dt = datetime.fromtimestamp(timestamp, tz=timezone.utc)
+    return f"{reset_dt.strftime('%Y-%m-%d %H:%M:%S UTC')} (Unix {timestamp})"
 
 
 class GitHubAPI:
@@ -71,7 +87,7 @@ class GitHubAPI:
     ) -> Any:
         headers = {
             "Accept": "application/vnd.github+json",
-            "User-Agent": "oss-eligibility-checker/0.1.0",
+            "User-Agent": f"oss-eligibility-checker/{__version__}",
             "X-GitHub-Api-Version": "2022-11-28",
         }
         if self.token:
@@ -88,9 +104,11 @@ class GitHubAPI:
             detail = _error_message(body, exc.code)
             remaining = None
             reset = None
+            retry_after = None
             if exc.headers is not None:
                 remaining = exc.headers.get("X-RateLimit-Remaining")
                 reset = exc.headers.get("X-RateLimit-Reset")
+                retry_after = exc.headers.get("Retry-After")
 
             lowered = detail.lower()
             is_rate_limit = exc.code == 429 or (
@@ -108,8 +126,13 @@ class GitHubAPI:
                     "Set GITHUB_TOKEN (or pass --token-env with the name of an "
                     "environment variable holding a token) to raise the limit"
                 )
-                if reset:
+                readable_reset = _format_reset(reset)
+                if readable_reset:
+                    message += f". Rate limit resets at {readable_reset}"
+                elif reset:
                     message += f". Rate limit resets at Unix time {reset}"
+                if retry_after:
+                    message += f". Retry after {retry_after} seconds"
                 raise GitHubAPIError(
                     message, status=exc.code, rate_limited=True
                 ) from exc
@@ -187,7 +210,7 @@ class GitHubAPI:
                     "q": query,
                     "per_page": per_page,
                     "page": page,
-                    "sort": "created",
+                    "sort": "updated",
                     "order": "desc",
                 },
             )

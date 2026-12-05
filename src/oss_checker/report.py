@@ -29,16 +29,18 @@ def build_next_actions(criteria: Iterable[Criterion]) -> list[str]:
     """Return actionable suggestions sorted by smallest gap first.
 
     Numeric gaps come first in ascending order. Unknown or qualitative items
-    have no numeric gap and follow, sorted by criterion label. Duplicate
-    suggestions are removed while preserving order.
+    have no numeric gap and follow, sorted by criterion label. Criteria the
+    user cannot change directly (account age) always go last, regardless of
+    their gap. Duplicate suggestions are removed while preserving order.
     """
 
     actionable = [criterion for criterion in criteria if criterion.next_action]
 
     def sort_key(criterion: Criterion) -> tuple[Any, ...]:
+        fixed = 1 if criterion.key == "account_age" else 0
         if criterion.gap_value is not None:
-            return (0, float(criterion.gap_value), criterion.label)
-        return (1, 0.0, criterion.label)
+            return (fixed, 0, float(criterion.gap_value), criterion.label)
+        return (fixed, 1, 0.0, criterion.label)
 
     actionable.sort(key=sort_key)
 

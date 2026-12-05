@@ -31,6 +31,13 @@ def _non_negative_float(value: str) -> float:
     return parsed
 
 
+def _openssf_score(value: str) -> float:
+    parsed = _non_negative_float(value)
+    if parsed > 1.0:
+        raise argparse.ArgumentTypeError("value must be between 0.0 and 1.0")
+    return parsed
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="oss-check",
@@ -70,7 +77,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--openssf-score",
-        type=_non_negative_float,
+        type=_openssf_score,
         metavar="F",
         help="manual OpenSSF criticality score (0.0-1.0)",
     )
@@ -116,14 +123,22 @@ def _parse_repo(value: Optional[str]) -> Optional[tuple[str, str]]:
     return parts[0].strip(), parts[1].strip()
 
 
-def _fetch_reports(
+def fetch_reports(
     *,
-    args: argparse.Namespace,
-    api: github_api.GitHubAPI,
+    user: str,
     repo_parts: Optional[tuple[str, str]],
+    manual: criteria.ManualInputs,
+    api: github_api.GitHubAPI,
     now: datetime,
 ) -> tuple[list[criteria.ProgramReport], Optional[str]]:
-    user_data = api.get_user(args.user)
+    """Fetch GitHub data and build both program reports.
+
+    This is the reusable core shared by the CLI and the public
+    :func:`oss_checker.check_eligibility` API. It performs all network reads
+    through ``api`` and returns the reports plus the normalized repo label.
+    """
+
+    user_data = api.get_user(user)
     repo_data: Optional[dict] = None
     events: Optional[list] = None
     releases: Optional[list] = None
@@ -136,17 +151,18 @@ def _fetch_reports(
         repo_data = api.get_repo(owner, repo_name)
     else:
         try:
-            events = api.get_user_events(args.user)
+            events = api.get_user_events(user)
         except github_api.GitHubAPIError:
             events = None
 
     since = now - timedelta(days=365)
+    since_date = since.date().isoformat()
 
     author_items = api.search_issues(
-        f"type:pr author:{args.user} is:merged", max_items=1000
+        f"type:pr author:{user} is:merged merged:>={since_date}", max_items=1000
     )
     external_merged_prs = criteria.count_external_merged_prs(
-        author_items, args.user, since
+        author_items, user, since
     )
 
     if repo_parts is not None and repo_data is not None:
@@ -157,7 +173,8 @@ def _fetch_reports(
             actual_owner = str(owner_info["login"])
 
         repo_items = api.search_issues(
-            f"type:pr repo:{owner}/{repo_name} is:merged", max_items=300
+            f"type:pr repo:{owner}/{repo_name} is:merged merged:>={since_date}",
+            max_items=300,
         )
         repo_external_merged_prs = criteria.count_external_merged_prs(
             repo_items, actual_owner, since
@@ -166,14 +183,6 @@ def _fetch_reports(
             repo_items, actual_owner, since
         )
         releases = api.get_repo_releases(owner, repo_name)
-
-    manual = criteria.ManualInputs(
-        monthly_downloads=args.monthly_downloads,
-        dependent_repos=args.dependent_repos,
-        dependent_packages=args.dependent_packages,
-        openssf_score=args.openssf_score,
-        foundation_project=args.foundation_project,
-    )
 
     claude_report = criteria.build_claude_report(
         user_data=user_data,
@@ -185,7 +194,7 @@ def _fetch_reports(
         now=now,
     )
     codex_report = criteria.build_codex_report(
-        user=args.user,
+        user=user,
         repo_data=repo_data,
         releases=releases,
         external_contributors=external_contributors,
@@ -193,8 +202,31 @@ def _fetch_reports(
         now=now,
     )
 
-    repo_label = args.repo if repo_parts is not None else None
+    repo_label = "/".join(repo_parts) if repo_parts is not None else None
     return [claude_report, codex_report], repo_label
+
+
+def _fetch_reports(
+    *,
+    args: argparse.Namespace,
+    api: github_api.GitHubAPI,
+    repo_parts: Optional[tuple[str, str]],
+    now: datetime,
+) -> tuple[list[criteria.ProgramReport], Optional[str]]:
+    manual = criteria.ManualInputs(
+        monthly_downloads=args.monthly_downloads,
+        dependent_repos=args.dependent_repos,
+        dependent_packages=args.dependent_packages,
+        openssf_score=args.openssf_score,
+        foundation_project=args.foundation_project,
+    )
+    return fetch_reports(
+        user=args.user,
+        repo_parts=repo_parts,
+        manual=manual,
+        api=api,
+        now=now,
+    )
 
 
 def main(

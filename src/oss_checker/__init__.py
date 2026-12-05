@@ -5,6 +5,19 @@ published criteria of the Claude for Open Source and Codex for Open Source
 programs. It never claims that approval is guaranteed.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
-__all__ = ["__version__"]
+from .api import check_eligibility
+from .criteria import Criterion, ManualInputs, ProgramReport
+from .github_api import GitHubAPIError
+from .report import CheckResult
+
+__all__ = [
+    "__version__",
+    "check_eligibility",
+    "Criterion",
+    "ManualInputs",
+    "ProgramReport",
+    "CheckResult",
+    "GitHubAPIError",
+]
