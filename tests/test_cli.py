@@ -200,3 +200,22 @@ def test_markdown_end_to_end(capsys):
     assert output.startswith("# OSS eligibility check for alice")
     assert "## Claude for Open Source" in output
     assert "## Codex for Open Source" in output
+
+
+def test_openssf_score_out_of_range_exits_two(capsys):
+    with pytest.raises(SystemExit) as exc_info:
+        cli.main(
+            ["--user", "alice", "--openssf-score", "1.5"],
+            api=FakeAPI(),
+        )
+    assert exc_info.value.code == 2
+    assert "0.0 and 1.0" in capsys.readouterr().err
+
+
+def test_search_queries_include_merged_since_filter():
+    api = FakeAPI()
+    rc = cli.main(["--user", "alice", "--repo", "acme/widget"], api=api)
+    assert rc == 0
+    queries = [call[1] for call in api.calls if call[0] == "search_issues"]
+    assert len(queries) == 2
+    assert all("merged:>=" in query for query in queries)

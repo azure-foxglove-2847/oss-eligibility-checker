@@ -129,3 +129,21 @@ def test_render_dispatch_rejects_unknown_format():
         assert "Unsupported" in str(exc)
     else:  # pragma: no cover
         raise AssertionError("expected ValueError")
+
+
+def test_account_age_action_is_always_last():
+    criteria_list = [
+        make_criterion(
+            "account_age",
+            gap_value=0.1,
+            next_action="age action",
+            gap="0.1",
+        ),
+        make_criterion("small_gap", gap_value=5.0, next_action="small action"),
+        make_criterion("large_gap", gap_value=50.0, next_action="large action"),
+    ]
+    assert report.build_next_actions(criteria_list) == [
+        "small action",
+        "large action",
+        "age action",
+    ]
